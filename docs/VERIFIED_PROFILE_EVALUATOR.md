@@ -77,7 +77,7 @@ approve exceptions or open network connections.
   attested compensating rules without changing unrelated policy layers.
 - This increment does not change any of the original 33 normative
   FOSS-459 security cases or claim new conformance mappings.
-- All five package manifests remain `publish=false`. FOSS-464 and
+- All six workspace package manifests remain `publish=false`. FOSS-464 and
   FOSS-466 control future release authorization.
 
 ## Developer verification

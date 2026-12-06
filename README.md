@@ -228,6 +228,47 @@ The `cryptopolicy` crate now includes a bounded, strictly versioned, **untrusted
 - pqc-x509
 - pqc-jose
 - pqc-cose
+- cryptopolicy-cli
+
+## Guided policy authoring CLI (FOSS-598)
+
+The reusable application API is the `cryptopolicy` Rust library crate. In
+Cargo terminology, an application declares that crate as a dependency and
+imports its public types and functions; it does not need the CLI package.
+`PolicyDocumentBuilder` and the typed DTOs are part of that library. The
+separate `cryptopolicy-cli` package provides the standalone executable.
+
+Run `cargo run -p cryptopolicy-cli -- init` for a terminal-guided, default-deny
+policy, or use explicit arguments for automation:
+
+    cargo run -p cryptopolicy-cli -- init --no-input \
+      --policy-id org:payments --issuer security-team \
+      --allow encrypt=AES-256-GCM --output cryptopolicy.json
+
+Repeat `--allow OPERATION=CANONICAL_PROFILE` to add exact rules from the pinned
+standardized profile catalog. The wizard can also scope rules by environment,
+data sensitivity, provider, key protection, non-exportability, minimum
+security category and key size, and set RFC 3339 policy activation/expiry
+times. The non-interactive flags apply those constraints to each initial allow
+rule. Every interactive choice is shown for review before the wizard writes
+the file. `init --json` emits a versioned creation summary on stdout.
+Catalog membership is not approval or authorization. The CLI asks before
+replacing an existing file in a terminal; non-interactive runs require
+`--force`.
+
+Use `show` (alias `explain`) to inspect policy rules and their requirements,
+and `validate` to perform strict parsing and static validation. Both commands
+also support `--json`. `assess POLICY.json ASSESSMENT-CONTEXT.json` accepts
+the library's versioned neutral `AssessmentContext`; `assess --json` emits the
+bounded report with explicit trust flags. Its default verifier rejects
+all evidence authentication, and the result is explicitly non-authorizing.
+It does not collect Cryptomap data or authenticate policy issuers. The
+Cryptomap adapter remains tracked by FOSS-315 and related mapping issues;
+Cryptoshift target export depends on FOSS-451.
+
+Install the executable from a checkout with
+`cargo install --path crates/cryptopolicy-cli`. Registry publication for all
+workspace packages remains disabled by the repository's release controls.
 
 ## Development
 
@@ -248,7 +289,7 @@ Run `python3 -m unittest discover -s tests -p test_package_acceptance.py -v` and
 
 ## Publishing
 
-All five workspace packages are **unpublished bootstrap crates** with `publish = false`.
+All six workspace packages are **unpublished bootstrap crates** with `publish = false`.
 The default `main` workflow can propose a release PR but **cannot publish**.
 Only `.github/workflows/release-publish.yml` contains the publication command.
 

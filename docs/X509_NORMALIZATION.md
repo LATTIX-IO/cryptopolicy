@@ -60,4 +60,4 @@ Fixture catalogs pin all six OIDs and DER encodings. Structured golden outputs p
 
 ## Next gates
 
-FOSS-455 (JOSE), FOSS-457 (COSE) and FOSS-458 (hybrid TLS) remain separate format increments. FOSS-459 owns full independently reviewed 33-case normative runtime conformance and must integrate these vectors. FOSS-315 remains the Cryptomap source-mapping boundary. FOSS-466 remains GitHub administrator release approval. All five bootstrap crates remain publish=false.
+FOSS-455 (JOSE), FOSS-457 (COSE) and FOSS-458 (hybrid TLS) remain separate format increments. FOSS-459 owns full independently reviewed 33-case normative runtime conformance and must integrate these vectors. FOSS-315 remains the Cryptomap source-mapping boundary. FOSS-466 remains GitHub administrator release approval. All six workspace packages remain publish=false.

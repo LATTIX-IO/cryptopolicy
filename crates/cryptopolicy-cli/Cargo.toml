@@ -1,0 +1,26 @@
+[package]
+name = "cryptopolicy-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Guided authoring and validation CLI for cryptopolicy policies."
+publish = false
+
+[[bin]]
+name = "cryptopolicy"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+clap = { version = "4.6.10", features = ["derive"] }
+cryptopolicy = { path = "../cryptopolicy", version = "=0.1.0" }
+pqc-kit = { path = "../pqc-kit", version = "=0.1.0" }
+serde_json = "1.0"
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

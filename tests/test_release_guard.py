@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 import release_guard as guard
 class ReleaseGuardTests(unittest.TestCase):
-    def test_repository_passes(self): self.assertEqual(len(guard.verify(ROOT)),5)
+    def test_repository_passes(self): self.assertEqual(len(guard.verify(ROOT)),6)
     def test_reject_publishable_crate(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); (root/'Cargo.toml').write_text('[workspace]\nmembers=["crates/example"]\n')

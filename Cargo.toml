@@ -3,6 +3,7 @@ resolver = "3"
 
 members = [
     "crates/cryptopolicy",
+    "crates/cryptopolicy-cli",
     "crates/pqc-kit",
     "crates/pqc-x509",
     "crates/pqc-jose",
