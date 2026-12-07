@@ -811,24 +811,30 @@ fn run_validate<O: Write, E: Write>(
 ) -> Result<(), String> {
     let limits = Limits::default();
     let bytes = read_bounded(&args.policy, limits.max_json_bytes)?;
-    let policy = PolicyDocument::parse_json_with_limits(&bytes, &limits)
+    let (policy, report) = PolicyDocument::parse_json_for_validation_with_limits(&bytes, &limits)
         .map_err(|error| format!("policy is invalid or unsupported: {error}"))?;
-    let report = policy
-        .static_validate_with_limits(&limits)
-        .map_err(|error| format!("policy validation failed: {error}"))?;
+    let valid = report.is_valid();
+    let policy_digest = if valid {
+        Some(
+            policy
+                .canonical_digest()
+                .map_err(|error| format!("could not fingerprint policy: {error}"))?
+                .as_str()
+                .to_owned(),
+        )
+    } else {
+        None
+    };
 
     if args.json {
         let summary = serde_json::json!({
-            "valid": report.is_valid(),
+            "valid": valid,
             "policy_id": policy.policy_id.as_str(),
             "version": policy.version.as_str(),
             "schema_version": "1",
             "default_effect": policy.default_effect,
             "rule_count": policy.rules.len(),
-            "policy_digest": policy
-                .canonical_digest()
-                .map_err(|error| format!("could not fingerprint policy: {error}"))?
-                .as_str(),
+            "policy_digest": policy_digest,
             "diagnostics": report.diagnostics,
         });
         serde_json::to_writer_pretty(&mut *output, &summary)
@@ -837,7 +843,8 @@ fn run_validate<O: Write, E: Write>(
     } else {
         writeln!(
             output,
-            "Valid policy {} v{}: default {:?}, {} rule(s).",
+            "{} policy {} v{}: default {:?}, {} rule(s).",
+            if valid { "Valid" } else { "Invalid" },
             policy.policy_id,
             policy.version,
             policy.default_effect,
@@ -845,24 +852,32 @@ fn run_validate<O: Write, E: Write>(
         )
         .map_err(io_message)?;
         for diagnostic in report.diagnostics {
+            let rule = diagnostic
+                .rule_id
+                .as_ref()
+                .map(|id| format!(" for rule {id}"))
+                .unwrap_or_default();
             writeln!(
                 error_output,
-                "warning: {:?} ({:?})",
-                diagnostic.code, diagnostic.severity
+                "{:?}: {:?}{rule}",
+                diagnostic.severity, diagnostic.code
             )
             .map_err(io_message)?;
         }
-        writeln!(
-            output,
-            "Policy digest: {} (content fingerprint, not issuer authentication).",
-            policy
-                .canonical_digest()
-                .map_err(|error| format!("could not fingerprint policy: {error}"))?
-                .as_str()
-        )
-        .map_err(io_message)?;
+        if let Some(digest) = policy_digest {
+            writeln!(
+                output,
+                "Policy digest: {digest} (content fingerprint, not issuer authentication)."
+            )
+            .map_err(io_message)?;
+        }
     }
-    Ok(())
+
+    if valid {
+        Ok(())
+    } else {
+        Err("policy has static validation errors".to_owned())
+    }
 }
 
 fn run_show<O: Write, E: Write>(

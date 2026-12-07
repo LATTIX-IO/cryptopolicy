@@ -80,3 +80,18 @@ fn sdk_builder_accepts_typed_rules_and_rejects_duplicate_rule_ids() {
         .unwrap_err();
     assert_eq!(error, cryptopolicy::ContractError::DuplicateIdentifier);
 }
+
+#[test]
+fn sdk_builder_rejects_documents_whose_serialized_size_exceeds_limits() {
+    let (policy_id, version, issuer, created_at) = identity();
+    let limits = cryptopolicy::Limits {
+        max_json_bytes: 128,
+        ..cryptopolicy::Limits::default()
+    };
+
+    let error = PolicyDocumentBuilder::new(policy_id, version, issuer, created_at)
+        .build_with_limits(&limits)
+        .unwrap_err();
+
+    assert_eq!(error, cryptopolicy::ContractError::PayloadTooLarge);
+}

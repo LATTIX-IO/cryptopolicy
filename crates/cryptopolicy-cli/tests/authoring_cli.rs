@@ -3,7 +3,7 @@
 
 use cryptopolicy::{
     DefaultEffect, EvaluationTime, Issuer, PolicyDocument, PolicyDocumentBuilder, PolicyId,
-    PolicyVersion, RuleEffect, SchemaVersion,
+    PolicyRule, PolicyVersion, Requirement, RuleEffect, RuleId, RuleSelector, SchemaVersion,
 };
 use cryptopolicy_cli::run;
 use std::io::Cursor;
@@ -697,6 +697,72 @@ fn validate_rejects_malformed_policy_with_nonzero_exit() {
     let (code, _stdout, stderr) = run_cli(&args, "", false);
     assert_ne!(code, 0);
     assert!(stderr.contains("invalid"));
+}
+
+#[test]
+fn validate_json_reports_all_static_errors_for_structurally_valid_policy() {
+    let (_dir, path) = temp_policy_path();
+    let mut policy = PolicyDocumentBuilder::new(
+        PolicyId::parse("org:static-errors").unwrap(),
+        PolicyVersion::parse("1.0.0").unwrap(),
+        Issuer {
+            subject: "application-security-team".to_owned(),
+            assurance_ref: None,
+        },
+        EvaluationTime { unix_millis: 42 },
+    )
+    .build()
+    .unwrap();
+    policy.rules.push(PolicyRule {
+        rule_id: RuleId::parse("warn-with-requirement").unwrap(),
+        effect: RuleEffect::Warn,
+        selector: RuleSelector {
+            match_all: true,
+            operation: None,
+            algorithm_id: None,
+            profile_id: None,
+            environment: None,
+            advanced: None,
+        },
+        requirements: vec![Requirement::NonExportable],
+        temporal: None,
+    });
+    policy.rules.push(PolicyRule {
+        rule_id: RuleId::parse("require-without-requirement").unwrap(),
+        effect: RuleEffect::Require,
+        selector: RuleSelector {
+            match_all: true,
+            operation: None,
+            algorithm_id: None,
+            profile_id: None,
+            environment: None,
+            advanced: None,
+        },
+        requirements: Vec::new(),
+        temporal: None,
+    });
+    let bytes = serde_json::to_vec(&policy).unwrap();
+    assert!(PolicyDocument::parse_json(&bytes).is_err());
+    std::fs::write(&path, bytes).unwrap();
+
+    let args = vec![
+        "validate".to_owned(),
+        path.display().to_string(),
+        "--json".to_owned(),
+    ];
+    let (code, stdout, stderr) = run_cli(&args, "", false);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("static validation"));
+
+    let summary: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(summary["valid"], false);
+    assert!(summary["policy_digest"].is_null());
+    let diagnostics = summary["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 2);
+    assert_eq!(diagnostics[0]["code"], "empty_requirement_rule");
+    assert_eq!(diagnostics[0]["rule_id"], "require-without-requirement");
+    assert_eq!(diagnostics[1]["code"], "warn_requirements_unsupported");
+    assert_eq!(diagnostics[1]["rule_id"], "warn-with-requirement");
 }
 
 #[test]
