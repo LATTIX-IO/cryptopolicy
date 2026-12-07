@@ -3,7 +3,6 @@
 //! The CLI owns terminal and filesystem concerns. Policy semantics, bounded
 //! validation, and canonical serialization remain in the `cryptopolicy` crate.
 
-use chrono::{DateTime, SecondsFormat, Timelike, Utc};
 use clap::{Args, Parser, Subcommand};
 use cryptopolicy::{
     AdvancedSelector, AlgorithmId, AssessmentContext, AssessmentReport, CryptoOperation,
@@ -11,6 +10,7 @@ use cryptopolicy::{
     PolicyDocumentBuilder, PolicyId, PolicyRule, PolicyVersion, ProfileId, ProviderId, Requirement,
     RuleEffect, RuleId, RuleSelector, UnverifiedEvidence, assess_with_limits,
 };
+use jiff::Timestamp;
 use pqc_kit::{Catalog, OperationClass, ParameterKind, ParameterValue, StandardizationStatus};
 use std::ffi::OsString;
 use std::io::{self, BufRead, Read, Write};
@@ -1062,23 +1062,78 @@ fn write_optional_time<O: Write>(
 }
 
 fn parse_rfc3339_time(value: &str, flag: &str) -> Result<EvaluationTime, String> {
-    let parsed = DateTime::parse_from_rfc3339(value).map_err(|_| {
-        format!("{flag} must be a valid RFC 3339 timestamp, for example 2030-01-01T00:00:00Z")
-    })?;
-    if parsed.second() == 60 || parsed.timestamp_subsec_nanos() % 1_000_000 != 0 {
+    let bytes = value.as_bytes();
+    let has_rfc3339_shape = bytes.len() >= 20
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && matches!(bytes.get(10), Some(b'T' | b't'))
+        && bytes.get(13) == Some(&b':')
+        && bytes.get(16) == Some(&b':')
+        && [0..4, 5..7, 8..10, 11..13, 14..16, 17..19]
+            .into_iter()
+            .all(|range| bytes[range].iter().all(u8::is_ascii_digit));
+    if !has_rfc3339_shape {
+        return Err(invalid_rfc3339_time(flag));
+    }
+    if &bytes[17..19] == b"60" {
+        return Err(format!(
+            "{flag} must not use leap seconds because the policy schema stores Unix milliseconds"
+        ));
+    }
+
+    let mut offset_start = 19;
+    if bytes.get(offset_start) == Some(&b'.') {
+        offset_start += 1;
+        let fraction_start = offset_start;
+        while bytes.get(offset_start).is_some_and(u8::is_ascii_digit) {
+            offset_start += 1;
+        }
+        if offset_start == fraction_start {
+            return Err(invalid_rfc3339_time(flag));
+        }
+    }
+    let offset = &bytes[offset_start..];
+    let valid_offset = offset == b"Z"
+        || offset == b"z"
+        || (offset.len() == 6
+            && matches!(offset[0], b'+' | b'-')
+            && offset[1..3].iter().all(u8::is_ascii_digit)
+            && offset[3] == b':'
+            && offset[4..6].iter().all(u8::is_ascii_digit));
+    if !valid_offset {
+        return Err(invalid_rfc3339_time(flag));
+    }
+
+    let mut normalized = value.to_owned();
+    if bytes[10] == b't' {
+        normalized.replace_range(10..11, "T");
+    }
+    if normalized.ends_with('z') || normalized.ends_with('Z') {
+        normalized.pop();
+        normalized.push_str("+00:00");
+    }
+    let parsed = Timestamp::strptime("%Y-%m-%dT%H:%M:%S%.f%:z", normalized.as_str())
+        .map_err(|_| invalid_rfc3339_time(flag))?;
+    if parsed.subsec_nanosecond() % 1_000_000 != 0 {
         return Err(format!(
             "{flag} must use millisecond precision supported by the policy schema"
         ));
     }
+    let millis = i64::try_from(parsed.as_nanosecond() / 1_000_000)
+        .map_err(|_| format!("{flag} is outside the policy timestamp range"))?;
     Ok(EvaluationTime {
-        unix_millis: parsed.timestamp_millis(),
+        unix_millis: millis,
     })
 }
 
+fn invalid_rfc3339_time(flag: &str) -> String {
+    format!("{flag} must be a valid RFC 3339 timestamp, for example 2030-01-01T00:00:00Z")
+}
+
 fn format_policy_time(value: EvaluationTime) -> String {
-    DateTime::<Utc>::from_timestamp_millis(value.unix_millis)
-        .map(|parsed| parsed.to_rfc3339_opts(SecondsFormat::Millis, true))
-        .unwrap_or_else(|| {
+    Timestamp::from_millisecond(value.unix_millis)
+        .map(|parsed| format!("{parsed:.3}"))
+        .unwrap_or_else(|_| {
             format!(
                 "{} Unix milliseconds (outside RFC 3339 range)",
                 value.unix_millis

@@ -15,9 +15,9 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
-chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 clap = { version = "4.6.10", features = ["derive"] }
 cryptopolicy = { path = "../cryptopolicy", version = "=0.1.0" }
+jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 pqc-kit = { path = "../pqc-kit", version = "=0.1.0" }
 serde_json = "1.0"
 tempfile = "3.27.0"

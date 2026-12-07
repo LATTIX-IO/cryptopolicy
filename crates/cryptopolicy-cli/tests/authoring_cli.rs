@@ -134,9 +134,9 @@ fn init_noninteractive_flags_author_time_and_data_key_constraints() {
         "example-security-team".to_owned(),
         "--created-at-unix-millis=-1000".to_owned(),
         "--effective-at".to_owned(),
-        "1970-01-01T01:00:00+01:00".to_owned(),
+        "1970-01-01t01:00:00+01:00".to_owned(),
         "--expires-at".to_owned(),
-        "1970-01-01T00:00:02Z".to_owned(),
+        "1970-01-01T00:00:02z".to_owned(),
         "--allow".to_owned(),
         "encapsulate=ML-KEM-768".to_owned(),
         "--sensitivity".to_owned(),
@@ -225,6 +225,60 @@ fn init_rejects_malformed_policy_time_before_writing() {
     let (code, _stdout, stderr) = run_cli(&args, "", false);
     assert_ne!(code, 0);
     assert!(stderr.contains("RFC 3339"));
+    assert!(!path.exists());
+}
+
+#[test]
+fn init_rejects_leap_second_time_before_writing() {
+    let (_dir, path) = temp_policy_path();
+    let args = vec![
+        "init".to_owned(),
+        "--no-input".to_owned(),
+        "--policy-id".to_owned(),
+        "org:leap-second".to_owned(),
+        "--issuer".to_owned(),
+        "example-security-team".to_owned(),
+        "--created-at-unix-millis".to_owned(),
+        "0".to_owned(),
+        "--effective-at".to_owned(),
+        "2016-12-31T23:59:60Z".to_owned(),
+        "--output".to_owned(),
+        path.display().to_string(),
+    ];
+
+    let (code, _stdout, stderr) = run_cli(&args, "", false);
+    assert_ne!(code, 0);
+    assert!(
+        stderr.contains("--effective-at must"),
+        "unexpected stderr: {stderr}"
+    );
+    assert!(!path.exists());
+}
+
+#[test]
+fn init_rejects_offset_seconds_outside_rfc3339_before_writing() {
+    let (_dir, path) = temp_policy_path();
+    let args = vec![
+        "init".to_owned(),
+        "--no-input".to_owned(),
+        "--policy-id".to_owned(),
+        "org:offset-seconds".to_owned(),
+        "--issuer".to_owned(),
+        "example-security-team".to_owned(),
+        "--created-at-unix-millis".to_owned(),
+        "0".to_owned(),
+        "--effective-at".to_owned(),
+        "1970-01-01T00:01:01+00:00:30".to_owned(),
+        "--output".to_owned(),
+        path.display().to_string(),
+    ];
+
+    let (code, _stdout, stderr) = run_cli(&args, "", false);
+    assert_ne!(code, 0);
+    assert!(
+        stderr.contains("valid RFC 3339 timestamp"),
+        "unexpected stderr: {stderr}"
+    );
     assert!(!path.exists());
 }
 
