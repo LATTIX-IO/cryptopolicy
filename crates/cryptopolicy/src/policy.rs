@@ -1,6 +1,6 @@
 //! Versioned policy, request-context and decision models.
-use crate::Limits;
 use crate::types::*;
+use crate::{Limits, ValidationReport};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -233,6 +233,82 @@ pub struct PolicyDocument {
     pub metadata: Vec<MetadataEntry>,
 }
 
+/// Typed authoring builder for the versioned policy document used by SDK and
+/// application consumers. The default effect is always explicit Deny.
+#[derive(Clone, Debug)]
+pub struct PolicyDocumentBuilder {
+    document: PolicyDocument,
+}
+
+impl PolicyDocumentBuilder {
+    /// Start a v1 policy with the supplied identity and explicit UTC creation
+    /// time. Callers may add typed rules and metadata before building.
+    pub fn new(
+        policy_id: PolicyId,
+        version: PolicyVersion,
+        issuer: Issuer,
+        created_at: EvaluationTime,
+    ) -> Self {
+        Self {
+            document: PolicyDocument {
+                schema_version: SchemaVersion::V1,
+                policy_id,
+                version,
+                issuer,
+                created_at,
+                effective_at: None,
+                expires_at: None,
+                default_effect: DefaultEffect::Deny,
+                rules: Vec::new(),
+                metadata: Vec::new(),
+            },
+        }
+    }
+
+    /// Set the explicit fallback effect. Deny is the safe default.
+    pub fn default_effect(mut self, effect: DefaultEffect) -> Self {
+        self.document.default_effect = effect;
+        self
+    }
+
+    /// Set the optional inclusive policy activation time.
+    pub fn effective_at(mut self, time: Option<EvaluationTime>) -> Self {
+        self.document.effective_at = time;
+        self
+    }
+
+    /// Set the optional exclusive policy expiry time.
+    pub fn expires_at(mut self, time: Option<EvaluationTime>) -> Self {
+        self.document.expires_at = time;
+        self
+    }
+
+    /// Append one typed policy rule.
+    pub fn add_rule(mut self, rule: PolicyRule) -> Self {
+        self.document.rules.push(rule);
+        self
+    }
+
+    /// Append non-normative policy metadata.
+    pub fn add_metadata(mut self, entry: MetadataEntry) -> Self {
+        self.document.metadata.push(entry);
+        self
+    }
+
+    /// Validate with the default library resource limits and return the
+    /// policy document accepted by the normal SDK parser/evaluator.
+    pub fn build(self) -> Result<PolicyDocument, ContractError> {
+        self.build_with_limits(&Limits::default())
+    }
+
+    /// Validate under caller-supplied bounded resource limits before returning
+    /// the document.
+    pub fn build_with_limits(self, limits: &Limits) -> Result<PolicyDocument, ContractError> {
+        self.document.canonical_json_with_limits(limits)?;
+        Ok(self.document)
+    }
+}
+
 /// Optional typed attributes of one cryptographic fact.
 ///
 /// Every field remains a claim until authenticated and interpreted by an
@@ -343,18 +419,31 @@ impl PolicyDocument {
 
     /// Parse strict policy JSON under validated caller-supplied limits.
     pub fn parse_json_with_limits(input: &[u8], limits: &Limits) -> Result<Self, ContractError> {
-        let document: Self = parse(input, limits)?;
-        document.validate_with_limits(limits)?;
+        let (document, report) = Self::parse_json_for_validation_with_limits(input, limits)?;
+        report.require_valid()?;
         Ok(document)
     }
 
-    /// Validate bounded document size and nested policy structures.
-    pub fn validate_with_limits(&self, limits: &Limits) -> Result<(), ContractError> {
+    /// Parse strict, bounded policy JSON for authoring tools that need to show
+    /// static validation diagnostics for invalid policies. Malformed JSON,
+    /// structural violations and resource-limit violations remain errors.
+    pub fn parse_json_for_validation_with_limits(
+        input: &[u8],
+        limits: &Limits,
+    ) -> Result<(Self, ValidationReport), ContractError> {
+        let document: Self = parse(input, limits)?;
+        document.validate_structure_with_limits(limits)?;
+        let report = document.static_validate_with_limits(limits)?;
+        Ok((document, report))
+    }
+
+    /// Validate bounded policy structure and nested resource use, excluding
+    /// static policy diagnostics returned by `static_validate_with_limits`.
+    pub fn validate_structure_with_limits(&self, limits: &Limits) -> Result<(), ContractError> {
         limits.validate()?;
         limits.check_count(self.rules.len(), limits.max_rules, "policy rules")?;
         limits.check_count(self.metadata.len(), limits.max_metadata, "policy metadata")?;
         self.validate_core()?;
-        self.static_validate_with_limits(limits)?.require_valid()?;
         // Preflight attacker-controlled String allocations before cloning or
         // serializing an in-memory document. Escaping growth is checked again
         // against the final encoded size by canonical_json_with_limits.
@@ -366,17 +455,22 @@ impl PolicyDocument {
             if let Some(environment) = &rule.selector.environment {
                 text_bytes = text_bytes.saturating_add(environment.len());
             }
-        }
-        if text_bytes > limits.max_json_bytes {
-            return Err(ContractError::PayloadTooLarge);
-        }
-        for rule in &self.rules {
             limits.check_count(
                 rule.requirements.len(),
                 limits.max_requirements_per_rule,
                 "requirements per rule",
             )?;
         }
+        if text_bytes > limits.max_json_bytes {
+            return Err(ContractError::PayloadTooLarge);
+        }
+        Ok(())
+    }
+
+    /// Validate bounded document size, structure and static policy rules.
+    pub fn validate_with_limits(&self, limits: &Limits) -> Result<(), ContractError> {
+        self.validate_structure_with_limits(limits)?;
+        self.static_validate_with_limits(limits)?.require_valid()?;
         Ok(())
     }
 
