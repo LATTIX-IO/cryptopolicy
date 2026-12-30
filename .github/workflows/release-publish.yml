@@ -35,7 +35,7 @@ jobs:
         with:
           toolchain: stable
       - name: Publish eligible releases
-        uses: release-plz/action@d529f731ae3e89610ada96eda34e5c6ba3b12214 # v0.5
+        uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5
         with:
           command: release
         env:
