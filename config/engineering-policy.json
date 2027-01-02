@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "principles": [
+    {
+      "id": "PR-01-HUMAN-AUTHORITY",
+      "precedence": 1,
+      "statement": "Irreducible ambiguity, protected paths, and unavailable authorization require human judgment.",
+      "wins_over": [
+        "implementation convenience",
+        "delivery velocity",
+        "model confidence"
+      ]
+    },
+    {
+      "id": "PR-02-INTEGRITY-AND-SAFETY",
+      "precedence": 2,
+      "statement": "Security, tenant isolation, data integrity, authorization, and fail-closed behavior take precedence over delivery.",
+      "wins_over": [
+        "delivery velocity",
+        "implementation convenience"
+      ]
+    },
+    {
+      "id": "PR-03-VERIFIED-CORRECTNESS",
+      "precedence": 3,
+      "statement": "Verified correctness and reproducible evidence take precedence over task completion.",
+      "wins_over": [
+        "task completion",
+        "delivery velocity"
+      ]
+    },
+    {
+      "id": "PR-04-CONTRACTS",
+      "precedence": 4,
+      "statement": "Established public, wire, API, policy, and schema contracts take precedence over local optimization.",
+      "wins_over": [
+        "local optimization",
+        "implementation convenience"
+      ]
+    },
+    {
+      "id": "PR-05-ARCHITECTURE",
+      "precedence": 5,
+      "statement": "Explicit repository ownership and architectural boundaries take precedence over implementation convenience.",
+      "wins_over": [
+        "implementation convenience",
+        "delivery velocity"
+      ]
+    },
+    {
+      "id": "PR-06-OPERABILITY",
+      "precedence": 6,
+      "statement": "Rollback, observability, idempotency, and bounded recovery take precedence over feature-only delivery.",
+      "wins_over": [
+        "feature-only delivery"
+      ]
+    },
+    {
+      "id": "PR-07-AUTONOMY",
+      "precedence": 7,
+      "statement": "Agents retain autonomous implementation choices only within verified policy boundaries.",
+      "wins_over": []
+    }
+  ],
+  "objectives": [
+    {
+      "id": "OBJ-REPOSITORY-OWNERSHIP",
+      "target": "Every change resolves to exactly one cataloged repository or documented superproject integration scope.",
+      "invariant": "Do not infer a legacy mount or fan out child branches, PRs, gitlinks, or status mutations.",
+      "validation": "repository-catalog and issue-repository resolution",
+      "failure_action": "add-human-review",
+      "deterministic": true
+    },
+    {
+      "id": "OBJ-PROTECTED-PATH",
+      "target": "Protected, production, security, IaC, GitOps, deployment, migration, and policy paths require explicit authorized review.",
+      "invariant": "An agent may not edit or merge a protected-path change autonomously.",
+      "validation": "changed-path and protected-pattern classification",
+      "failure_action": "fail-and-add-human-review",
+      "deterministic": true
+    },
+    {
+      "id": "OBJ-CLEAN-WORKTREE",
+      "target": "Execution starts from an isolated clean worktree and a scoped branch.",
+      "invariant": "No work starts over pre-existing uncommitted changes.",
+      "validation": "git status --porcelain",
+      "failure_action": "stop-and-add-human-review",
+      "deterministic": true
+    },
+    {
+      "id": "OBJ-TEST-FIRST",
+      "target": "Behavior changes include focused failing tests before implementation and passing tests before handoff.",
+      "invariant": "Never weaken, delete, suppress, or lower thresholds to obtain a pass.",
+      "validation": "test-first evidence and repository-native validation",
+      "failure_action": "conditional-or-fail",
+      "deterministic": false
+    },
+    {
+      "id": "OBJ-CONTRACT-COMPATIBILITY",
+      "target": "API, wire, protobuf, event, schema, and SDK changes preserve compatibility or include an explicitly authorized migration.",
+      "invariant": "No silent contract break, field reuse, or untested event/schema change.",
+      "validation": "contract compatibility and generated artifact checks",
+      "failure_action": "conditional-or-fail",
+      "deterministic": true
+    },
+    {
+      "id": "OBJ-FAIL-CLOSED",
+      "target": "Auth, permissions, parsing, policy, network, and dependency uncertainty fail closed.",
+      "invariant": "No unauthenticated protected operation or unsafe fallback.",
+      "validation": "security, auth, malformed-input, retry, timeout, and outage tests",
+      "failure_action": "fail-and-add-human-review",
+      "deterministic": true
+    },
+    {
+      "id": "OBJ-RELEASE-EVIDENCE",
+      "target": "Handoff contains exact SHA, branch/PR, validation evidence, rollout and rollback, and unresolved risks.",
+      "invariant": "Skipped or unexecuted checks are not reported as passes.",
+      "validation": "machine-readable handoff decision record",
+      "failure_action": "conditional-or-fail",
+      "deterministic": true
+    }
+  ],
+  "decision_gate": {
+    "stages": [
+      "pre_implementation",
+      "implementation",
+      "integration"
+    ],
+    "dispositions": [
+      "PASS",
+      "CONDITIONAL",
+      "FAIL"
+    ],
+    "record_directory": "evidence/decision-records",
+    "require_record": true,
+    "conditional_requires_human": true,
+    "fail_requires_no_mutation": true
+  },
+  "protected_paths": [
+    ".github/workflows/**",
+    ".github/actions/**",
+    "CODEOWNERS",
+    "rulesets/**",
+    "security-policy/**",
+    "scripts/security_contract.py",
+    "scripts/release_guard.py",
+    "Cargo.toml"
+  ],
+  "high_risk_categories": [
+    "security",
+    "production",
+    "iac",
+    "gitops",
+    "migration",
+    "deployment",
+    "policy"
+  ],
+  "loop": {
+    "max_development_attempts": 3,
+    "max_ci_remediation_attempts": 3,
+    "max_architect_clarifications": 3
+  },
+  "escalation": {
+    "label": "agent:human-review-required",
+    "stop_on_protected_path": true,
+    "stop_on_ambiguous_repository": true,
+    "stop_on_missing_required_evidence": true
+  },
+  "submodule": {
+    "require_catalog_mount": false,
+    "forbid_legacy_mount_resolution": false,
+    "allow_parent_gitlink_update_only_for_integration_issue": false
+  }
+}

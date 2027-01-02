@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lattix.io/schemas/engineering-decision-record.schema.json",
+  "title": "Lattix engineering decision record",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "record_type",
+    "stage",
+    "disposition",
+    "policy_ids",
+    "findings",
+    "evidence",
+    "human_action",
+    "mutation_allowed"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "record_type": {"const": "lattix-engineering-decision"},
+    "stage": {"enum": ["pre_implementation", "implementation", "integration"]},
+    "disposition": {"enum": ["PASS", "CONDITIONAL", "FAIL"]},
+    "policy_ids": {"type": "array", "items": {"type": "string"}},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "disposition", "evidence"],
+        "properties": {
+          "id": {"type": "string"},
+          "disposition": {"enum": ["PASS", "CONDITIONAL", "FAIL"]},
+          "evidence": {"type": "string"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "evidence": {"type": "array", "items": {"type": "string"}},
+    "human_action": {"type": "string"},
+    "mutation_allowed": {"type": "boolean"}
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,57 @@
+name: Engineering Governance
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engineering-governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate engineering policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}" --depth=1
+            python3 scripts/validate-engineering-policy.py --base "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/validate-engineering-policy.py
+          fi
+      - name: Check secret and unsafe guardrails
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}" --depth=1
+            python3 scripts/check-external-repository-guardrails.py --base "origin/${{ github.base_ref }}"
+          else
+            python3 scripts/check-external-repository-guardrails.py
+          fi
+      - name: Run native deterministic gates
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install cargo-deny cargo-audit --locked
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all --locked
+      - run: cargo audit --locked
+      - run: if [ -f deny.toml ]; then cargo deny check; fi
+      - name: Produce integration decision record
+        shell: bash
+        run: |
+          mkdir -p evidence/decision-records
+          python3 scripts/evaluate-engineering-decision.py \
+            --root . \
+            --plan <(printf '{"stage":"integration","repository":"cryptopolicy","changed_paths":[],"clean_worktree":true,"test_plan":true,"evidence":["CI governance evaluation"]}') \
+            --output "evidence/decision-records/ci-$GITHUB_SHA.json"

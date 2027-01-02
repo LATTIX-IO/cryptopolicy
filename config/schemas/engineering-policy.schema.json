@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lattix.io/schemas/engineering-policy.schema.json",
+  "title": "Lattix agent engineering policy",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "principles",
+    "objectives",
+    "decision_gate",
+    "protected_paths",
+    "high_risk_categories",
+    "loop",
+    "escalation",
+    "submodule"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "principles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "precedence", "statement", "wins_over"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^PR-[0-9]{2}-[A-Z0-9-]+$"},
+          "precedence": {"type": "integer", "minimum": 1},
+          "statement": {"type": "string", "minLength": 1},
+          "wins_over": {"type": "array", "items": {"type": "string"}}
+        },
+        "additionalProperties": false
+      }
+    },
+    "objectives": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "target", "invariant", "validation", "failure_action", "deterministic"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^OBJ-[A-Z0-9-]+$"},
+          "target": {"type": "string", "minLength": 1},
+          "invariant": {"type": "string", "minLength": 1},
+          "validation": {"type": "string", "minLength": 1},
+          "failure_action": {"type": "string", "minLength": 1},
+          "deterministic": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      }
+    },
+    "decision_gate": {
+      "type": "object",
+      "required": ["stages", "dispositions", "record_directory", "require_record", "conditional_requires_human", "fail_requires_no_mutation"],
+      "properties": {
+        "stages": {"type": "array", "items": {"enum": ["pre_implementation", "implementation", "integration"]}},
+        "dispositions": {"const": ["PASS", "CONDITIONAL", "FAIL"]},
+        "record_directory": {"type": "string", "minLength": 1},
+        "require_record": {"type": "boolean"},
+        "conditional_requires_human": {"type": "boolean"},
+        "fail_requires_no_mutation": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "protected_paths": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "high_risk_categories": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    },
+    "loop": {
+      "type": "object",
+      "required": [
+        "max_development_attempts",
+        "max_ci_remediation_attempts",
+        "max_architect_clarifications"
+      ],
+      "properties": {
+        "max_development_attempts": {"type": "integer", "minimum": 1},
+        "max_ci_remediation_attempts": {"type": "integer", "minimum": 1},
+        "max_architect_clarifications": {"type": "integer", "minimum": 1}
+      },
+      "additionalProperties": false
+    },
+    "escalation": {
+      "type": "object",
+      "required": [
+        "label",
+        "stop_on_protected_path",
+        "stop_on_ambiguous_repository",
+        "stop_on_missing_required_evidence"
+      ],
+      "properties": {
+        "label": {"type": "string", "pattern": "^agent:[a-z0-9-]+$"},
+        "stop_on_protected_path": {"type": "boolean"},
+        "stop_on_ambiguous_repository": {"type": "boolean"},
+        "stop_on_missing_required_evidence": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "submodule": {
+      "type": "object",
+      "required": [
+        "require_catalog_mount",
+        "forbid_legacy_mount_resolution",
+        "allow_parent_gitlink_update_only_for_integration_issue"
+      ],
+      "properties": {
+        "require_catalog_mount": {"type": "boolean"},
+        "forbid_legacy_mount_resolution": {"type": "boolean"},
+        "allow_parent_gitlink_update_only_for_integration_issue": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
